@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User Roles
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  password  String
+  role      String   @default("READ_ONLY") // ADMIN or READ_ONLY
+  createdAt DateTime @default(now())
+}
+
+// Artisans (Karigars)
+model Artisan {
+  id              Int      @id @default(autoincrement())
+  name            String
+  phone           String?
+  whatsappEnabled Boolean  @default(true)
+  balance         Float    @default(0) // Pending paghar
+  createdAt       DateTime @default(now())
+
+  workOrders      WorkOrder[]
+  transactions    Transaction[]
+}
+
+// Items & Processes (Flexible)
+model Item {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  processes   ItemProcess[]
+  inventory   Inventory?
+}
+
+// Flexible process steps for making an item
+model ProcessMaster {
+  id          Int      @id @default(autoincrement())
+  name        String   // e.g., "Casting", "Diamond Setting", "Polishing"
+  description String?
+
+  itemProcesses ItemProcess[]
+}
+
+model ItemProcess {
+  id              Int      @id @default(autoincrement())
+  itemId          Int
+  item            Item     @relation(fields: [itemId], references: [id])
+  processId       Int
+  process         ProcessMaster @relation(fields: [processId], references: [id])
+  stepOrder       Int      // 1, 2, 3...
+
+  // Rate can be per piece, per gram, per kg
+  rateType        String   // "PIECE", "GRAM", "KG"
+  laborRate       Float
+
+  workOrders      WorkOrder[]
+}
+
+// Raw Materials
+model RawMaterial {
+  id          Int      @id @default(autoincrement())
+  name        String
+  unit        String   // "GRAM", "KG", "PIECE"
+  costPerUnit Float
+  stock       Float    @default(0)
+
+  workOrders  WorkOrderMaterial[]
+}
+
+// Work Orders assigned to Karigars
+model WorkOrder {
+  id              Int      @id @default(autoincrement())
+  artisanId       Int
+  artisan         Artisan  @relation(fields: [artisanId], references: [id])
+  itemProcessId   Int
+  itemProcess     ItemProcess @relation(fields: [itemProcessId], references: [id])
+
+  quantity        Float    // Number of pieces, grams, or kg assigned
+  status          String   @default("PENDING") // PENDING, COMPLETED, CANCELLED
+
+  assignedDate    DateTime @default(now())
+  completedDate   DateTime?
+
+  totalLaborCost  Float    @default(0)
+  totalMaterialCost Float  @default(0)
+
+  materials       WorkOrderMaterial[]
+}
+
+// Materials used in a work order
+model WorkOrderMaterial {
+  id            Int      @id @default(autoincrement())
+  workOrderId   Int
+  workOrder     WorkOrder @relation(fields: [workOrderId], references: [id])
+  materialId    Int
+  material      RawMaterial @relation(fields: [materialId], references: [id])
+
+  quantityUsed  Float
+  cost          Float    // Calculated at the time of usage based on RawMaterial cost
+
+  providedBy    String   @default("COMPANY") // COMPANY or KARIGAR
+}
+
+// Ledger / Transactions / Rojmel
+model Transaction {
+  id          Int      @id @default(autoincrement())
+  artisanId   Int?
+  artisan     Artisan? @relation(fields: [artisanId], references: [id])
+
+  type        String   // CREDIT (Majuri added), DEBIT (Payment given)
+  amount      Float
+  description String?
+  date        DateTime @default(now())
+}
+
+// Inventory of Finished Goods
+model Inventory {
+  id          Int      @id @default(autoincrement())
+  itemId      Int      @unique
+  item        Item     @relation(fields: [itemId], references: [id])
+  stock       Float    @default(0)
+}
