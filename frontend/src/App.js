@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import Login from './Login';
 
 const API_URL = `http://${window.location.hostname}:5000/api`;
 
@@ -8,27 +9,45 @@ function App() {
   const [artisans, setArtisans] = useState([]);
   const [items, setItems] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
+  const [token, setToken] = useState(localStorage.getItem('token') || '');
 
-  useEffect(() => {
-    // In a real app, you'd have login first. We'll skip for this prototype.
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    if (!token) return;
     try {
-      // Assuming no auth required for simple prototype viewing, or add mock token
-      const resArtisans = await axios.get(`${API_URL}/artisans`);
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const resArtisans = await axios.get(`${API_URL}/artisans`, config);
       setArtisans(resArtisans.data);
 
-      const resItems = await axios.get(`${API_URL}/items`);
+      const resItems = await axios.get(`${API_URL}/items`, config);
       setItems(resItems.data);
 
-      const resOrders = await axios.get(`${API_URL}/workorders`);
+      const resOrders = await axios.get(`${API_URL}/workorders`, config);
       setWorkOrders(resOrders.data);
     } catch (error) {
       console.error("Error fetching data", error);
+      if (error.response && error.response.status === 401) {
+        handleLogout();
+      }
     }
+  }, [token]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleLogin = (newToken, role) => {
+    localStorage.setItem('token', newToken);
+    setToken(newToken);
   };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    setToken('');
+  };
+
+  if (!token) {
+    return <Login onLogin={handleLogin} />;
+  }
 
   const renderDashboard = () => (
     <div className="card">
@@ -111,6 +130,7 @@ function App() {
           <li onClick={() => setActiveTab('workorders')}>Work Orders</li>
           <li onClick={() => setActiveTab('items')}>Items & Processes</li>
           <li onClick={() => setActiveTab('materials')}>Raw Materials</li>
+          <li onClick={handleLogout} style={{ marginTop: 'auto', color: '#ff4d4f' }}>Logout</li>
         </ul>
       </div>
       <div className="main-content">
